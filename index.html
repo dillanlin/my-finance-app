@@ -208,6 +208,10 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
             <div class="hero-sub-value" id="hw-cash">$0</div>
           </div>
           <div class="hero-sub-item">
+            <div class="hero-sub-label">信用卡應付</div>
+            <div class="hero-sub-value" id="hw-card-payable" style="color:#fbbf24;cursor:pointer;" onclick="editCardPayable()" title="點擊手動校正">$0</div>
+          </div>
+          <div class="hero-sub-item">
             <div class="hero-sub-label">本月支出</div>
             <div class="hero-sub-value" id="hw-month-exp" style="color:#f87171;">$0</div>
           </div>
@@ -467,6 +471,8 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
           <button class="btn btn-ghost btn-sm" onclick="openSheet('budget')"><i class="fa-solid fa-sliders"></i> 設定預算</button>
           <button class="btn btn-ghost btn-sm" onclick="openSheet('car')"><i class="fa-solid fa-car"></i> 🚗 購車試算</button>
           <button class="btn btn-ghost btn-sm" onclick="openSheet('wish')"><i class="fa-solid fa-gift"></i> 🎁 想買清單</button>
+          <button class="btn btn-ghost btn-sm" onclick="openCashWithdraw()"><i class="fa-solid fa-money-bill-wave"></i> 🏧 領現金</button>
+          <button class="btn btn-ghost btn-sm" onclick="openCashRecon()"><i class="fa-solid fa-scale-balanced"></i> 🧾 現金對帳</button>
         </div>
         <div style="font-size:11px;color:var(--muted,#94a3b8);text-align:center;line-height:1.5;">
           一個入口：截圖 AI 辨識 ＋ 台新 Richart / CSV / Excel 檔案匯入
@@ -1063,6 +1069,65 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
   </div>
 </div>
 
+<!-- 領現金（ATM → 現金錢包，屬轉帳不算支出） -->
+<div class="sheet-overlay" id="sheet-cash-withdraw" onclick="closeSheetOnBg(event,'sheet-cash-withdraw')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title">🏧 領現金</div>
+    <div style="font-size:13px;color:var(--muted,#94a3b8);margin-bottom:14px;line-height:1.6;">
+      從銀行帳戶領現金進「現金錢包」，這是轉帳、不算支出。現金實際花掉的部分，月底用「現金對帳」一次結清就好，不用逐筆記。
+    </div>
+    <div class="form-group">
+      <label class="form-label">從哪個帳戶領</label>
+      <select class="form-select" id="cw-from"></select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">金額</label>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px;">
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('cw-amt').value=1000">1,000</button>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('cw-amt').value=3000">3,000</button>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('cw-amt').value=5000">5,000</button>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('cw-amt').value=10000">10,000</button>
+      </div>
+      <input type="number" class="form-input" id="cw-amt" placeholder="0" style="font-size:24px;font-weight:700;">
+    </div>
+    <div class="form-group">
+      <label class="form-label">日期</label>
+      <input type="date" class="form-input" id="cw-date">
+    </div>
+    <button class="btn btn-primary" onclick="doCashWithdraw()"><i class="fa-solid fa-money-bill-wave"></i> 確認領現金</button>
+  </div>
+</div>
+
+<!-- 現金對帳（錢包帳面 vs 實際現金，差額一次記成現金雜支） -->
+<div class="sheet-overlay" id="sheet-cash-recon" onclick="closeSheetOnBg(event,'sheet-cash-recon')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title">🧾 現金對帳</div>
+    <div style="font-size:13px;color:var(--muted,#94a3b8);margin-bottom:14px;line-height:1.6;">
+      數一下錢包裡實際剩多少現金，差額會自動記成一筆「現金雜支」。建議每月匯入台新明細時順便做一次。
+    </div>
+    <div class="form-group">
+      <label class="form-label">現金錢包帳面餘額</label>
+      <div id="cr-book" style="font-size:20px;font-weight:700;">$0</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">實際現金（數完填這裡）</label>
+      <input type="number" class="form-input" id="cr-actual" placeholder="0" style="font-size:24px;font-weight:700;" oninput="cashReconPreview()">
+      <div id="cr-diff" style="font-size:13px;color:var(--muted,#94a3b8);margin-top:6px;"></div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">差額歸類</label>
+      <select class="form-select" id="cr-cat"></select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">日期</label>
+      <input type="date" class="form-input" id="cr-date">
+    </div>
+    <button class="btn btn-primary" onclick="doCashRecon()"><i class="fa-solid fa-scale-balanced"></i> 確認對帳</button>
+  </div>
+</div>
+
 <!-- 購車試算 / 車貸 -->
 <div class="sheet-overlay" id="sheet-car" onclick="closeSheetOnBg(event,'sheet-car')">
   <div class="sheet" style="max-height:92vh;display:flex;flex-direction:column;overflow:hidden;">
@@ -1429,6 +1494,13 @@ window.addEventListener('DOMContentLoaded', () => {
     db.resetPlanDefaults0=true; saveData();
   }
   if(!db.transfers) db.transfers=[];
+  if(db.cardPayable===undefined) db.cardPayable=0;
+  // 一次性：把既有紀錄備註裡的完整銀行帳號遮罩（只留銀行代碼與末四碼）
+  if(!db.acctMaskMigrated){
+    (db.transfers||[]).forEach(t=>{ if(t.note) t.note=maskAccountNumbers(t.note); });
+    (db.expenses||[]).forEach(e=>{ if(e.note) e.note=maskAccountNumbers(e.note); });
+    db.acctMaskMigrated=true; saveData();
+  }
   // 一次性：新增 LINE Bank（外匯橋樑）+ IBKR（海外券商）帳戶
   if(!db.accountsSeededV2){
     const nm=db.assets.map(a=>a.name);
@@ -2285,6 +2357,76 @@ function doTransfer(){
   toast(`✅ 已轉帳 $${Math.round(amt).toLocaleString()}：${from.name} → ${to.name}`);
 }
 
+// ── 現金：領現金（轉帳）與每月對帳 ────────────────────────
+function openCashWithdraw(){
+  const sel=document.getElementById('cw-from');
+  sel.innerHTML=db.assets.filter(a=>a!==getCashWallet()).map(a=>`<option value="${a.id}">${a.name}${a.isDelivery?' ★':''}</option>`).join('');
+  const cathay=db.assets.find(a=>/國泰/.test(a.name));
+  if(cathay) sel.value=cathay.id;
+  document.getElementById('cw-amt').value='';
+  document.getElementById('cw-date').value=today();
+  openSheet('cash-withdraw');
+}
+function doCashWithdraw(){
+  const fromId=parseInt(document.getElementById('cw-from').value);
+  const amt=parseFloat(document.getElementById('cw-amt').value);
+  const date=document.getElementById('cw-date').value||today();
+  if(!amt||amt<=0) return toast('⚠️ 請輸入金額');
+  const from=db.assets.find(a=>a.id===fromId), wallet=getCashWallet();
+  if(!from||!wallet) return toast('⚠️ 帳戶錯誤');
+  from.balance-=amt; wallet.balance+=amt;
+  if(!db.transfers) db.transfers=[];
+  db.transfers.push({id:Date.now(), date, from:fromId, to:wallet.id, amount:amt, note:'ATM 領現'});
+  saveData(); updateUI(); closeSheet('cash-withdraw');
+  toast(`🏧 已領現金 $${Math.round(amt).toLocaleString()}：${from.name} → ${wallet.name}（錢包 $${Math.round(wallet.balance).toLocaleString()}）`);
+}
+function openCashRecon(){
+  const wallet=getCashWallet();
+  if(!wallet) return toast('⚠️ 找不到現金錢包帳戶');
+  document.getElementById('cr-book').textContent='$'+Math.round(wallet.balance).toLocaleString();
+  document.getElementById('cr-actual').value='';
+  document.getElementById('cr-diff').textContent='';
+  document.getElementById('cr-date').value=today();
+  const catSel=document.getElementById('cr-cat');
+  catSel.innerHTML=getAllCats().map(c=>`<option value="${c}">${catEmoji(c)} ${c}</option>`).join('');
+  catSel.value='其他';
+  openSheet('cash-recon');
+}
+function cashReconPreview(){
+  const wallet=getCashWallet(); if(!wallet) return;
+  const actual=parseFloat(document.getElementById('cr-actual').value);
+  const el=document.getElementById('cr-diff');
+  if(isNaN(actual)){ el.textContent=''; return; }
+  const diff=Math.round(wallet.balance-actual);
+  el.textContent = diff>0 ? `差額 $${diff.toLocaleString()} 將記成「現金雜支」`
+    : diff<0 ? `實際比帳面多 $${(-diff).toLocaleString()}，將記成收入「現金盤盈」`
+    : '帳面與實際一致，不需調整';
+}
+function doCashRecon(){
+  const wallet=getCashWallet();
+  if(!wallet) return toast('⚠️ 找不到現金錢包帳戶');
+  const actual=parseFloat(document.getElementById('cr-actual').value);
+  if(isNaN(actual)||actual<0) return toast('⚠️ 請填實際現金金額');
+  const date=document.getElementById('cr-date').value||today();
+  const cat=document.getElementById('cr-cat').value||'其他';
+  const diff=Math.round(wallet.balance-actual);
+  if(diff>0){
+    db.expenses.push({id:Date.now(), date, amount:diff, category:cat, paymentMethod:wallet.name, note:'現金雜支（對帳）'});
+    wallet.balance=actual;
+    saveData(); updateUI(); closeSheet('cash-recon');
+    toast(`🧾 對帳完成：現金雜支 $${diff.toLocaleString()}（${cat}），錢包剩 $${Math.round(actual).toLocaleString()}`);
+  } else if(diff<0){
+    if(!db.incomes) db.incomes=[];
+    db.incomes.push({id:Date.now(), date, amount:-diff, source:'現金盤盈', targetId:wallet.id});
+    wallet.balance=actual;
+    saveData(); updateUI(); closeSheet('cash-recon');
+    toast(`🧾 對帳完成：現金盤盈 $${(-diff).toLocaleString()}，錢包 $${Math.round(actual).toLocaleString()}`);
+  } else {
+    closeSheet('cash-recon');
+    toast('🧾 帳面與實際一致，不需調整');
+  }
+}
+
 // ── Render ────────────────────────────────────────────────
 function updateUI(){
   // Refresh allocation and networth chart if on stock page
@@ -2324,9 +2466,29 @@ function getPortfolio(){
 function getStockMkt(){ return getPortfolio().reduce((a,s)=>a+s.mkt,0); }
 function getStockCost(){ return getPortfolio().reduce((a,s)=>a+s.cost,0); }  // 總持股成本(依均價)，用來算每月新投入
 function getCash(){ return db.assets.reduce((a,b)=>a+b.balance,0); }
+function getCardPayable(){ return Math.max(0, parseFloat(db.cardPayable)||0); }
+// 淨資產 = 股票市值 + 現金帳戶 − 信用卡應付（刷卡已記支出、但卡費尚未從銀行扣款的部分）
+function getNetWorth(){ return getStockMkt() + getCash() - getCardPayable(); }
+function editCardPayable(){
+  const cur=Math.round(getCardPayable());
+  const v=prompt('信用卡應付（已刷卡、尚未繳款的金額）\n淨資產會扣掉這筆。輸入正確金額校正：', cur);
+  if(v===null) return;
+  const n=parseFloat(String(v).replace(/,/g,''));
+  if(isNaN(n)||n<0) return toast('⚠️ 金額不正確');
+  db.cardPayable=n; db.cardPayableInit=true; saveData(); updateUI();
+  toast('💳 信用卡應付已校正為 $'+Math.round(n).toLocaleString());
+}
+function getCashWallet(){ return db.assets.find(a=>/現金錢包/.test(a.name)) || db.assets.find(a=>a.id===1) || null; }
+// 遮罩備註中的銀行帳號：013-0000101530059465 → 013-****9465；連續 10 碼以上數字只留末四碼
+function maskAccountNumbers(s){
+  return String(s||'')
+    .replace(/(\d{3})-(\d{6,})/g, (m,bank,acct)=>bank+'-****'+acct.slice(-4))
+    .replace(/\d{10,}/g, m=>'****'+m.slice(-4));
+}
 
 function renderStats(){
-  const mkt=getStockMkt(), cash=getCash(), net=mkt+cash;
+  const mkt=getStockMkt(), cash=getCash(), net=getNetWorth();
+  const hwCp=document.getElementById('hw-card-payable'); if(hwCp) hwCp.textContent=fmt(getCardPayable());
   document.getElementById('hw-net').textContent=fmt(net);
   document.getElementById('hw-stock').textContent=fmt(mkt);
   document.getElementById('hw-cash').textContent=fmt(cash);
@@ -2341,7 +2503,7 @@ function updateFIRE(){
   const goal=parseFloat(document.getElementById('fire-input').value)||0;
   db.fireGoal=goal; saveData();
   const rate=(db.planParams&&db.planParams.withdrawRate)||0;
-  const net=getStockMkt()+getCash();
+  const net=getNetWorth();
   if(goal<=0 || rate<=0){
     document.getElementById('fire-target').textContent='—';
     document.getElementById('fire-pct').textContent='—';
@@ -3099,7 +3261,7 @@ function renderFirePlan(){
   if(!document.getElementById('fp-mInvest')) return;
   const p=pp();
   const startAge=parseInt(db.profile&&db.profile.age)||28;
-  const startPort=Math.round(getStockMkt()+getCash());
+  const startPort=Math.round(getNetWorth());
   const goal=(db.fireGoal!=null?db.fireGoal:0);
   const rate=(p.withdrawRate!=null?p.withdrawRate:0);
   const fire=(goal>0 && rate>0) ? goal/(rate/100) : 0;
@@ -3552,13 +3714,17 @@ function loadData(){
   if(d) db=JSON.parse(d);
 }
 function exportData(){
+  // 備份不含 API 金鑰（Gemini Key / FinMind Token 只留在本機，還原時會保留原金鑰）
+  const safe=JSON.parse(JSON.stringify(db));
+  delete safe.geminiKey; delete safe.finmindToken;
   const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));
-  a.download='finance_backup.json'; a.click();
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(safe)],{type:'application/json'}));
+  a.download='finance_backup_'+today()+'.json'; a.click();
+  toast('💾 備份已下載（不含 API 金鑰）');
 }
 function importData(el){
   const r=new FileReader();
-  r.onload=e=>{try{const d=JSON.parse(e.target.result);if(d.assets)db=d;saveData();location.reload();}catch{toast('⚠️ 格式錯誤');}};
+  r.onload=e=>{try{const d=JSON.parse(e.target.result);if(d.assets){const keepKey=db.geminiKey, keepToken=db.finmindToken; db=d; if(!db.geminiKey) db.geminiKey=keepKey||''; if(!db.finmindToken) db.finmindToken=keepToken||''; saveData();location.reload();}}catch{toast('⚠️ 格式錯誤');}};
   r.readAsText(el.files[0]);
 }
 function clearAll(){if(confirm('確定清除所有資料？')){localStorage.clear();location.reload();}}
@@ -3844,7 +4010,8 @@ async function runAiReport() {
   // ── Net worth ──
   const stockMkt = Math.round(getStockMkt());
   const cashBal = Math.round(db.assets.reduce((a,b)=>a+b.balance,0));
-  const netWorth = stockMkt + cashBal;
+  const cardPayable = Math.round(getCardPayable());
+  const netWorth = stockMkt + cashBal - cardPayable;
 
   // ── FIRE progress ──
   const _fireRate = (db.planParams && db.planParams.withdrawRate) || 0;
@@ -4481,7 +4648,7 @@ function takeSnapshot(){
   const stockMkt = getStockMkt();
   const stockCost = getStockCost();
   const cash=db.assets.reduce((a,b)=>a+b.balance,0);
-  const net=stockMkt+cash;
+  const net=stockMkt+cash-getCardPayable();
   const existing=db.snapshots.find(s=>s.ym===ym);
   if(existing){ existing.net=net; existing.stock=stockMkt; existing.cash=cash; existing.stockCost=stockCost; }
   else db.snapshots.push({ym,net,stock:stockMkt,cash,stockCost});
@@ -5019,15 +5186,17 @@ function renderCcResults() {
 
   const hidden = it => ccSkipDup && it._exactDup;   // 預設略過的精確重複
   const skippedDup = ccParsedItems.filter(hidden).length;
-  const expItems = ccParsedItems.filter(it => it.kind !== 'income' && it.kind !== 'transfer' && !hidden(it));
+  const expItems = ccParsedItems.filter(it => it.kind !== 'income' && it.kind !== 'transfer' && it.kind !== 'cardpay' && !hidden(it));
   const incItems = ccParsedItems.filter(it => it.kind === 'income' && !hidden(it));
   const tfItems = ccParsedItems.filter(it => it.kind === 'transfer' && !hidden(it));
+  const cpItems = ccParsedItems.filter(it => it.kind === 'cardpay' && !hidden(it));
   const expTot = expItems.reduce((s,it)=>s+(parseFloat(it.amount)||0),0);
   const incTot = incItems.reduce((s,it)=>s+(parseFloat(it.amount)||0),0);
   const possibleDups = ccParsedItems.filter(it => it._possibleDup && !it._exactDup && !hidden(it)).length;
   summary.innerHTML = '支出 '+expItems.length+' 筆 $'+Math.round(expTot).toLocaleString()
     + (incItems.length ? ' · <span style="color:#34d399;">收入 '+incItems.length+' 筆 $'+Math.round(incTot).toLocaleString()+'</span>' : '')
     + (tfItems.length ? ' · <span style="color:#94a3b8;">🔄 互轉 '+tfItems.length+' 筆(不計)</span>' : '')
+    + (cpItems.length ? ' · <span style="color:#fbbf24;">💳 卡費繳款 '+cpItems.length+' 筆(扣應付)</span>' : '')
     + (skippedDup>0 ? ' · <span style="color:#60a5fa;">🔁 已略過 '+skippedDup+' 筆重複</span>' : '')
     + (possibleDups>0 ? ' · <span style="color:#fbbf24;">⚠️ '+possibleDups+' 疑似重複</span>' : '');
 
@@ -5035,6 +5204,7 @@ function renderCcResults() {
     if(hidden(it)) return '';   // 預設略過的精確重複不顯示
     const isInc = it.kind === 'income';
     const isTf = it.kind === 'transfer';
+    const isCp = it.kind === 'cardpay';
     const dupWarning = it._possibleDup
       ? '<div style="background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.3);border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:11px;color:#fbbf24;">⚠️ 疑似重複（已有同日同金額紀錄），請確認是否需要匯入</div>'
       : '';
@@ -5043,7 +5213,9 @@ function renderCcResults() {
       : '';
     const borderCol = it._possibleDup ? 'rgba(251,191,36,.3)' : (isInc ? 'rgba(52,211,153,.35)' : isTf ? 'rgba(148,163,184,.3)' : 'rgba(255,255,255,.08)');
     const btn = (k,label,col,bg) => `<button onclick="ccSetKind(${i},'${k}')" style="flex:1;padding:5px;border-radius:8px;border:1px solid ${it.kind===k?col:'rgba(255,255,255,.08)'};background:${it.kind===k?bg:'transparent'};color:${it.kind===k?col:'var(--muted,#94a3b8)'};font-size:12px;cursor:pointer;">${label}</button>`;
-    const toggle = `<div style="display:flex;gap:4px;margin-bottom:8px;">
+    const toggle = isCp
+      ? '<div style="background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.3);border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:11px;color:#fbbf24;">💳 信用卡繳款：不記支出，只扣減「信用卡應付」。</div>'
+      : `<div style="display:flex;gap:4px;margin-bottom:8px;">
       ${btn('expense','支出','var(--red,#f87171)','rgba(248,113,113,.15)')}
       ${btn('income','收入','var(--green,#10b981)','rgba(16,185,129,.15)')}
       ${btn('transfer','互轉','#94a3b8','rgba(148,163,184,.15)')}
@@ -5060,7 +5232,14 @@ function renderCcResults() {
         <button onclick="ccParsedItems.splice(${i},1);renderCcResults();" style="background:rgba(248,113,113,.15);border:none;color:var(--red,#f87171);border-radius:6px;width:26px;height:26px;cursor:pointer;font-size:12px;flex-shrink:0;">✕</button>
       </div>`;
     let body;
-    if(isTf){
+    if(isCp){
+      body = `<div style="display:grid;grid-template-columns:1fr 100px;gap:8px;align-items:center;">
+        <div style="font-size:12px;color:#fbbf24;">💳 繳卡費（扣減應付）</div>
+        <input type="number" value="${it.amount||0}" step="1"
+          style="background:var(--bg3,#334155);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:6px 8px;color:#fbbf24;font-size:14px;font-weight:600;text-align:right;"
+          onchange="ccParsedItems[${i}].amount=parseFloat(this.value)||0">
+      </div>`;
+    } else if(isTf){
       body = `<div style="display:grid;grid-template-columns:1fr 100px;gap:8px;align-items:center;">
         <div style="font-size:12px;color:#94a3b8;">🔄 帳戶互轉（不計收支）</div>
         <input type="number" value="${it.amount||0}" step="1"
@@ -5153,7 +5332,9 @@ function importCcData() {
   const keys = new Set(db.expenses.map(e => ccKey(e.date, e.amount, e.note)));
   const incKeys = new Set(db.incomes.map(i => i.date+'|'+Math.abs(i.amount)));
 
-  let tfAdded = 0, skippedDupN = 0;
+  let tfAdded = 0, skippedDupN = 0, cardPayTotal = 0, cardSpendTotal = 0;
+  if(!db.cardPayLog) db.cardPayLog=[];
+  const cardPayKeys = new Set(db.cardPayLog.map(x=>x.date+'|'+Math.abs(x.amount)));
   ccParsedItems.forEach(it => {
     const amt = parseFloat(it.amount) || 0;
     if(amt === 0 || !it.date) return;
@@ -5163,6 +5344,14 @@ function importCcData() {
       db.transfers.push({ id: Date.now()+Math.random(), date: it.date, from: accId, to: null, amount: Math.abs(amt), note: (it.merchant||'跨行轉出')+'（帳戶互轉）', _reclassified: true });
       tfAdded++;
       return; // 不計收入也不計支出
+    }
+    if(it.kind === 'cardpay'){
+      const k = it.date+'|'+Math.abs(amt);
+      if(cardPayKeys.has(k)) return;
+      cardPayKeys.add(k);
+      db.cardPayLog.push({date:it.date, amount:Math.abs(amt)});
+      cardPayTotal += Math.abs(amt);
+      return; // 繳卡費不記支出，只扣減信用卡應付
     }
     if(it.kind === 'income'){
       const k = it.date+'|'+Math.abs(amt);
@@ -5185,6 +5374,7 @@ function importCcData() {
       if(it.reimb) rec.reimb = true;
       db.expenses.push(rec);
       keys.add(key);
+      if(rec.paymentMethod==='台新Richart') cardSpendTotal += amt; // 信用卡消費→應付增加（繳款時扣減）
       account.balance -= amt; // 退款為負數，-=負數等於把錢加回餘額
       added++; totalAmt += amt;
     }
@@ -5192,6 +5382,15 @@ function importCcData() {
 
   // 台新 Richart：帳戶餘額以檔案最新「帳戶餘額」為準（覆蓋逐筆試算）
   if(ccIsRichart && _richartBalance != null) account.balance = _richartBalance;
+  // 信用卡應付：新刷卡增加、繳卡費扣減（不低於 0）；淨資產會扣掉這筆
+  db.cardPayable = Math.max(0, getCardPayable() + cardSpendTotal - cardPayTotal);
+  if(ccIsRichart && !db.cardPayableInit){
+    // 升級後第一次匯入：應付從 0 起算會低估，先以近 40 天信用卡消費估算（可在首頁點「信用卡應付」手動校正）
+    const cutoff=new Date(Date.now()-40*86400000).toISOString().split('T')[0];
+    const est=db.expenses.filter(e=>e.paymentMethod==='台新Richart' && e.date>=cutoff).reduce((sum,e)=>sum+(e.amount||0),0);
+    db.cardPayable=Math.max(db.cardPayable, Math.round(est-cardPayTotal));
+    db.cardPayableInit=true;
+  }
 
   saveData();
   updateUI();
@@ -5199,6 +5398,7 @@ function importCcData() {
   let msg = (clearedCount>0 ? ('🧹 清除舊 '+clearedCount+' 筆 · ') : '') + '✅ 匯入支出 '+added+' 筆 $'+Math.round(totalAmt).toLocaleString();
   if(incAdded>0) msg += '、收入 '+incAdded+' 筆 $'+Math.round(totalInc).toLocaleString();
   if(tfAdded>0) msg += '、互轉 '+tfAdded+' 筆(不計)';
+  if(cardSpendTotal>0||cardPayTotal>0) msg += '\n💳 信用卡應付 $'+Math.round(getCardPayable()).toLocaleString()+'（新刷 $'+Math.round(cardSpendTotal).toLocaleString()+'、繳款 $'+Math.round(cardPayTotal).toLocaleString()+'）';
   if(skippedDupN>0) msg += '、🔁 略過重複 '+skippedDupN+' 筆';
   if(ccIsRichart && _richartCardLatest) msg += '\n💳 信用卡明細最新到 '+_richartCardLatest+'（之後的刷卡可能尚未入帳，下次匯入會補上）';
   toast(msg);
@@ -5265,11 +5465,11 @@ function parseRichartWorkbook(wb){
         const memo = note + ' ' + (cMemo>=0?String(row[cMemo]||''):'') + ' ' + (cT>=0?String(row[cT]||''):'');
         if(_richartBalance==null && cB>=0){ const b=parseTwMoney(row[cB]); if(b) _richartBalance=b; } // 最新一列的帳戶餘額
         if(!dt||!amt) continue;
-        if(/卡費|信用卡費|卡款|還款|繳款|自動扣繳.*卡/.test(sum+memo)) continue;   // 卡費/還款→跳過(避免與信用卡明細重複記帳)
+        if(/卡費|信用卡費|卡款|還款|繳款|自動扣繳.*卡/.test(sum+memo)){ if(amt<0) items.push({kind:'cardpay',date:normDate(dt),merchant:'信用卡繳款',amount:Math.abs(amt)}); continue; }   // 卡費→不記支出(避免重複)，但用來扣減信用卡應付
         if(sum.includes('刷卡消費')){ if(amt<0){ const mn=cleanMerchant(note); items.push({kind:'expense',date:normDate(dt),merchant:mn,amount:Math.abs(amt),category:guessCategory(mn)||'其他',paymentMethod:'台新(帳戶)'}); } continue; }
         if(amt>0){ const src=richartIncomeSource(sum,memo); if(!/薪水|利息|回饋|租金|股利/.test(src)) continue; items.push({kind:'income',date:normDate(dt),merchant:src,amount:amt,source:src}); continue; }
         // 跨行轉出：可能是支出(付房租/分帳/給別人)也可能是自己帳戶互轉 → 收集起來讓使用者在預覽逐筆決定，預設排除(互轉)
-        if(amt<0 && /跨行/.test(sum+memo)){ items.push({kind:'transfer',date:normDate(dt),merchant:(cleanMerchant(note)||sum||'跨行轉出'),amount:Math.abs(amt),category:'其他',paymentMethod:'台新(帳戶)'}); continue; }
+        if(amt<0 && /跨行/.test(sum+memo)){ items.push({kind:'transfer',date:normDate(dt),merchant:maskAccountNumbers(cleanMerchant(note)||sum||'跨行轉出'),amount:Math.abs(amt),category:'其他',paymentMethod:'台新(帳戶)'}); continue; }
         // 其餘(轉帳支取給自己/CD提款/ATM 提領現金)→跳過
       }
     }
@@ -5346,12 +5546,12 @@ function finalizeCcItems(allItems){
   const existingInc=(db.incomes||[]).map(i=>({date:i.date,amt:Math.abs(i.amount)}));
   allItems.forEach(it=>{
     if(!it.amount||!it.date) return;
-    const amt=Math.abs(parseFloat(it.amount)); it.kind=(it.kind==='income')?'income':(it.kind==='transfer')?'transfer':'expense';
+    const amt=Math.abs(parseFloat(it.amount)); it.kind=(it.kind==='income')?'income':(it.kind==='transfer')?'transfer':(it.kind==='cardpay')?'cardpay':'expense';
     const m=ccMerchantNorm(it.merchant);
     const exactKey=it.kind+'|'+it.date+'|'+m+'|'+amt;
     if(seen.has(exactKey)) return; seen.set(exactKey,true);
     const dateObj=new Date(it.date); let dup=false;
-    if(it.kind!=='transfer'){
+    if(it.kind!=='transfer' && it.kind!=='cardpay'){
       for(let o=-1;o<=1&&!dup;o++){ const cd=new Date(dateObj); cd.setDate(cd.getDate()+o); const ds=cd.toISOString().split('T')[0];
         if(it.kind==='income'){ if(existingInc.some(e=>e.amt===amt&&e.date===ds)) dup=true; }
         else { if(existing.some(e=>e.amt===amt&&e.date===ds&&(!e.m||!m||e.m===m||e.m.includes(m)||m.includes(e.m)))) dup=true; } }
